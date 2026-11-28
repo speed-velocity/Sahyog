@@ -1005,6 +1005,127 @@ ol {
   }
 }
 
+/* ---------- Priority alert queue ---------- */
+
+.alert-queue {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: none;
+}
+
+.alert-queue__item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.alert-queue__item--selected {
+  border-color: var(--line-strong);
+  background: var(--surface-2);
+}
+
+.alert-queue__rank {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  font-size: 12px;
+  font-weight: 720;
+}
+
+.alert-queue__rank--critical {
+  background: var(--red-100);
+  color: var(--red-700);
+}
+
+.alert-queue__rank--high {
+  background: var(--amber-100);
+  color: var(--amber-700);
+}
+
+.alert-queue__rank--standard {
+  background: var(--blue-100);
+  color: var(--blue-700);
+}
+
+.alert-queue__rank--other {
+  background: var(--slate-100);
+  color: var(--ink-2);
+}
+
+.alert-queue__body {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.alert-queue__badges {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.alert-queue__position {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 640;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.alert-queue__title {
+  font-size: 13px;
+  font-weight: 640;
+}
+
+.alert-queue__meta {
+  font-size: 11.5px;
+}
+
+.alert-queue__resolved {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.alert-queue__resolved-header h3 {
+  font-size: 13px;
+  font-weight: 690;
+}
+
+.alert-queue__resolved-header .muted {
+  margin-top: 2px;
+  font-size: 11.5px;
+}
+
+@media (max-width: 760px) {
+  .alert-queue__item {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .alert-queue__item > .btn {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+}
+
 /* ---------- Latest reading and charts ---------- */
 
 .latest-reading {

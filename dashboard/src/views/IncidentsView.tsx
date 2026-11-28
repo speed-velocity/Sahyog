@@ -1,4 +1,5 @@
 import type { IncidentSummary } from '../api/types';
+import { AlertQueue } from '../components/AlertQueue';
 import { EmptyState } from '../components/EmptyState';
 import { ErrorState } from '../components/ErrorState';
 import { Icon } from '../components/Icon';
@@ -8,6 +9,7 @@ import { LoadingSkeleton } from '../components/LoadingSkeleton';
 import { PageHeader } from '../components/PageHeader';
 import { SectionCard } from '../components/SectionCard';
 import type { IncidentDetail } from '../api/types';
+import { buildAlertQueue } from '../lib/priority';
 
 interface IncidentsViewProps {
   incidents: IncidentSummary[];
@@ -34,6 +36,9 @@ export function IncidentsView({
   onRetry,
   onRetryDetail,
 }: IncidentsViewProps) {
+  // Pure partition: ranked actionable alerts first, resolved kept separately.
+  const { actionable, resolved } = buildAlertQueue(incidents);
+
   return (
     <>
       <PageHeader
@@ -73,17 +78,33 @@ export function IncidentsView({
 
           <div className="incident-layout">
             <SectionCard
-              actions={<span className="muted">{incidents.length} recent</span>}
-              subtitle="Statuses are displayed exactly as returned by the backend."
-              title="Recent incidents"
+              actions={
+                <span className="muted">
+                  {actionable.length} actionable · {incidents.length} total
+                </span>
+              }
+              subtitle="Ordered by backend lifecycle state — escalated first, then escalation in progress, then pending verification — with the older alert ahead on ties. Displayed statuses are exactly what the backend returned."
+              title="Priority alert queue"
             >
-              <IncidentList
-                emptyDescription="No incidents were returned by the backend."
-                emptyTitle="No incidents"
-                incidents={incidents}
-                onSelect={onSelectIncident}
+              <AlertQueue
+                queued={actionable}
                 selectedId={selectedIncidentId}
+                onSelect={onSelectIncident}
               />
+
+              <div className="alert-queue__resolved">
+                <div className="alert-queue__resolved-header">
+                  <h3 id="resolved-incidents-heading">Resolved incidents</h3>
+                  <p className="muted">No action required. Listed newest first.</p>
+                </div>
+                <IncidentList
+                  emptyDescription="The backend has not resolved any incident for this monitored person yet."
+                  emptyTitle="No resolved incidents"
+                  incidents={resolved}
+                  onSelect={onSelectIncident}
+                  selectedId={selectedIncidentId}
+                />
+              </div>
             </SectionCard>
 
             {selectedIncidentId === null ? (
