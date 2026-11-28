@@ -20,6 +20,9 @@ class Settings(BaseSettings):
     auth_issuer: str = "sahyog-backend"
     access_token_expire_minutes: int = 30
     verification_timeout_seconds: int = 15
+    # Demo-simulated hospital acknowledgement window. The build has no hospital
+    # acknowledgement integration; this window only drives the labelled simulation.
+    hospital_response_window_seconds: int = Field(default=60, ge=1, le=3600)
     detector_baseline_mean_bpm: float = 72.0
     detector_baseline_std_bpm: float = 4.0
     detector_session_cache_size: int = 256
