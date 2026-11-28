@@ -7,12 +7,14 @@ import { LatestReadingCard } from '../components/LatestReadingCard';
 import { LoadingSkeleton } from '../components/LoadingSkeleton';
 import { LocationCard } from '../components/LocationCard';
 import { PageHeader } from '../components/PageHeader';
+import { PatientContextCard } from '../components/PatientContextCard';
 import { PersonCard } from '../components/PersonCard';
 import { SectionCard } from '../components/SectionCard';
 import { SimulatedNotice } from '../components/SimulatedNotice';
 import { StatCard } from '../components/StatCard';
 import { StatusBadge } from '../components/StatusBadge';
 import type { ViewKey } from '../components/Sidebar';
+import { useLatestLocation } from '../hooks/useDashboardData';
 import { formatHeartRate, formatRelativeTime } from '../lib/format';
 import { getStatusMeta, isEscalatedStatus } from '../lib/status';
 import { selectLatestReading, selectRecentReadings } from '../lib/readings';
@@ -71,6 +73,14 @@ export function OverviewView({
   onNavigate,
   onSelectIncident,
 }: OverviewViewProps) {
+  // Hook must run before any conditional return; this mirrors LocationView.
+  const subjectUserId = overview?.subject_user_id ?? null;
+  const locationResource = useLatestLocation(subjectUserId);
+  const currentLocation =
+    locationResource.data && subjectUserId && locationResource.data.subject_user_id === subjectUserId
+      ? locationResource.data
+      : null;
+
   if (overviewLoading && !overview) {
     return (
       <>
@@ -174,6 +184,23 @@ export function OverviewView({
           <p>The backend did not provide a detector status in its dashboard overview.</p>
         </div>
       )}
+
+      <SectionCard
+        subtitle="Subject-scoped fields returned by the authorised backend endpoints. Missing data is shown as unavailable, never invented."
+        title="Patient context"
+      >
+        <PatientContextCard
+          activeIncidentId={overview.active_incident_id}
+          incident={primaryIncident}
+          incidentStatus={overview.incident_status}
+          latestReading={latestReading}
+          location={currentLocation}
+          locationError={locationResource.error}
+          locationLoading={locationResource.isLoading}
+          monitoringStatus={monitoring?.status}
+          subjectUserId={subject_user_id}
+        />
+      </SectionCard>
 
       <div className="stat-grid">
         <StatCard
@@ -314,7 +341,7 @@ export function OverviewView({
           >
             <LocationCard
               emptyDescription="Open Location and support to load an authorised location snapshot."
-              location={null}
+              location={currentLocation}
             />
           </SectionCard>
 
