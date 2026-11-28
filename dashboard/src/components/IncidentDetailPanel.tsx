@@ -158,6 +158,7 @@ export function IncidentDetailPanel({ incident }: IncidentDetailPanelProps) {
 
       <VerificationPanel incident={incident} verification={incident.verification} />
 
+
       <EscalationPanel incident={incident} />
 
       <section className="detail-section" aria-labelledby="location-heading">
