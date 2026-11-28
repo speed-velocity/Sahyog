@@ -8,6 +8,7 @@ import {
 import { getSeverityMeta, getStatusMeta, isEscalatedStatus } from '../lib/status';
 import { EmptyState } from './EmptyState';
 import { EscalationPanel } from './EscalationPanel';
+import { SmsDetailSection } from './SmsDetailSection';
 import { Icon } from './Icon';
 import { LocationCard } from './LocationCard';
 import { NearbyHospitals } from './NearbyHospitals';
@@ -160,6 +161,8 @@ export function IncidentDetailPanel({ incident }: IncidentDetailPanelProps) {
 
 
       <EscalationPanel incident={incident} />
+
+      <SmsDetailSection incident={incident} />
 
       <section className="detail-section" aria-labelledby="location-heading">
         <div className="detail-section__header">
