@@ -73,6 +73,7 @@ def sms_notify(
     idempotency_key = f"sms-{incident_id}:{recipient_reference or 'subject'}"
 
     result = send_sms_notification(
+        session=session,
         incident_id=incident.incident_id,
         recipient_reference=recipient_reference,
         message_summary=message_summary,
@@ -117,7 +118,7 @@ def sms_retry_offline(
     if error is not None:
         return error
 
-    results = process_offline_sms_queue(incident.id, now=utc_now())
+    results = process_offline_sms_queue(session, incident.id, now=utc_now())
 
     # Persist any new escalation attempts from the retry
     from backend.app.services.sms_notification_service import OfflineSmsRecord  # not imported; use dict
@@ -160,7 +161,7 @@ def sms_status(
         .limit(1)
     )
 
-    queue_size = get_offline_queue_size()
+    queue_size = get_offline_queue_size(session)
 
     if attempt and attempt.notifications:
         notif = attempt.notifications[0]
