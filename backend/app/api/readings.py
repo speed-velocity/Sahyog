@@ -5,6 +5,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from backend.app.core.auth import require_active_principal
@@ -70,6 +71,21 @@ def ingest_reading(
             status_code=422, detail="observed_at must include a timezone"
         )
     try:
+        # Serialize submissions for the active demo run.  The detector session
+        # and reading idempotency check are both scoped by this run, so locking
+        # its row closes the race where concurrent requests both miss the
+        # lookup and invoke the stateful detector before either transaction
+        # commits.
+        run = session.scalar(
+            select(DemoRun)
+            .where(
+                DemoRun.demo_run_id == request.demo_run_id,
+                DemoRun.subject_user_id == principal.user_id,
+            )
+            .with_for_update()
+        )
+        if run is None:
+            raise HTTPException(status_code=404, detail="demo run was not found")
         observed_at = request.observed_at.astimezone(UTC)
         existing = session.scalar(
             select(HealthReading).where(
@@ -79,11 +95,16 @@ def ingest_reading(
             )
         )
         if existing is not None:
+            existing_dt = (
+                existing.observed_at
+                if existing.observed_at.tzinfo is not None
+                else existing.observed_at.replace(tzinfo=UTC)
+            )
             same_payload = (
                 existing.demo_run_id == request.demo_run_id
                 and existing.source_kind == request.source_kind
                 and existing.heart_rate_bpm == request.heart_rate_bpm
-                and existing.observed_at == observed_at
+                and existing_dt == observed_at
                 and existing.activity_context == request.activity_context
                 and existing.source_record_id == request.source_record_id
             )
@@ -103,11 +124,17 @@ def ingest_reading(
                 .order_by(HealthReading.observed_at.desc())
                 .limit(1)
             )
-            if latest is not None and observed_at <= latest.observed_at:
-                raise HTTPException(
-                    status_code=422,
-                    detail="observed_at must be later than the latest reading",
+            if latest is not None:
+                latest_dt = (
+                    latest.observed_at
+                    if latest.observed_at.tzinfo is not None
+                    else latest.observed_at.replace(tzinfo=UTC)
                 )
+                if observed_at <= latest_dt:
+                    raise HTTPException(
+                        status_code=422,
+                        detail="observed_at must be later than the latest reading",
+                    )
             result = detector.detect(
                 [
                     DetectorReading(
@@ -147,6 +174,12 @@ def ingest_reading(
     except ValueError as exc:
         session.rollback()
         raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except SQLAlchemyError as exc:
+        session.rollback()
+        raise HTTPException(
+            status_code=503,
+            detail="The reading could not be persisted. Please retry the request.",
+        ) from exc
     return ReadingResponse(
         reading_id=reading.reading_id,
         demo_run_id=reading.demo_run_id,

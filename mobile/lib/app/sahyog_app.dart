@@ -1,126 +1,77 @@
 import 'package:flutter/material.dart';
-import 'package:sahyog_mobile/features/monitoring/domain/sim_scenario.dart';
-import 'package:sahyog_mobile/features/monitoring/domain/simulator_heart_rate_source.dart';
-import 'package:sahyog_mobile/lib/services/api_client.dart';
 
-/// Root widget for the SAHYOG application.
-class SahyogApp extends StatelessWidget {
-  const SahyogApp({super.key});
+import '../core/api/api_client.dart';
+import '../core/api/api_config.dart';
+import '../core/api/api_exception.dart';
+import '../core/api/api_session.dart';
+import '../core/api/repositories/authentication_repository.dart';
+import '../core/api/repositories/authorization_repository.dart';
+import '../core/api/repositories/dashboard_repository.dart';
+import '../core/api/repositories/demo_repository.dart';
+import '../core/api/repositories/hospital_repository.dart';
+import '../core/api/repositories/incident_repository.dart';
+import '../core/api/repositories/location_repository.dart';
+import '../core/api/repositories/reading_repository.dart';
+import '../core/api/repositories/verification_repository.dart';
+import '../features/auth/presentation/auth_screen.dart';
+import '../features/incident/presentation/incident_screen.dart';
+import '../features/location/presentation/location_screen.dart';
+import '../features/monitoring/presentation/dashboard_overview_controller.dart';
+import '../features/monitoring/presentation/dashboard_overview_panel.dart';
+import '../features/monitoring/presentation/monitoring_screen.dart';
+import '../features/monitoring/presentation/preview_session_controller.dart';
+import '../features/verification/presentation/verification_screen.dart';
 
-  @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'SAHYOG',
-      theme: ThemeData(
-        useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.indigo),
-      ),
-      home const SahyogHome(),
-    );
-  }
-}
+class SahyogApp extends StatefulWidget {
+  const SahyogApp({
+    super.key,
+    this.apiSession,
+    this.dashboardRepository,
+    this.authenticationRepository,
+    this.demoRepository,
+    this.readingRepository,
+    this.incidentRepository,
+    this.verificationRepository,
+    this.hospitalRepository,
+    this.locationRepository,
+    this.authorizationRepository,
+  });
 
-/// Home screen with three scenario Play buttons.
-class SahyogHome extends StatelessWidget {
-  const SahyogHome({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Scaffold(
-      appBar: AppBar(title: const Text('SAHYOG - Health Monitor')),
-      body: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Text(
-              'Select a demo scenario:',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w500),
-            ),
-            const SizedBox(height: 24),
-            _buildScenarioButton(
-              context,
-              label: 'NORMAL',
-              scenario: SimScenario.normal,
-              description: 'No emergency, no anomaly detected',
-            ),
-            const SizedBox(height: 12),
-            _buildScenarioButton(
-              context,
-              label: 'TRUE ANOMALY',
-              scenario: SimScenario.trueAnomaly,
-              description: 'Sustained abnormal pattern → detection → verification → escalation',
-            ),
-            const SizedBox(height: 12),
-            _buildScenarioButton(
-              context,
-              label: 'FALSE ALARM',
-              scenario: SimScenario.falseAlarm,
-              description: 'Abnormal pattern → confirmation → RESOLVED_FALSE_ALARM',
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildScenarioButton(
-    BuildContext context, {
-    required String label,
-    required SimScenario scenario,
-    required String description,
-  }) {
-    final color = switch (scenario) {
-      SimScenario.normal => Colors.green,
-      SimScenario.trueAnomaly => Colors.orange,
-      SimScenario.falseAlarm => Colors.red,
-    };
-    return FilledButton.tonal(
-      onPressed: () => Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (_) => ScenarioScreen(scenario: scenario),
-        ),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            switch (scenario) {
-              SimScenario.normal => Icons.remove,
-              SimScenario.trueAnomaly => Icons.warning_amber,
-              SimScenario.falseAlarm => Icons.error,
-            },
-            color: color,
-          ),
-          const SizedBox(width: 8),
-          Text(label),
-        ],
-      ),
-    );
-  }
-}
-
-/// Screen that runs a single demo scenario.
-class ScenarioScreen extends StatefulWidget {
-  final SimScenario scenario;
-
-  const ScenarioScreen({required this.scenario, super.key});
+  /// Optional seams for the host's in-memory authentication setup and tests.
+  final ApiSession? apiSession;
+  final DashboardRepository? dashboardRepository;
+  final AuthenticationRepository? authenticationRepository;
+  final DemoRepository? demoRepository;
+  final ReadingRepository? readingRepository;
+  final IncidentRepository? incidentRepository;
+  final VerificationRepository? verificationRepository;
+  final HospitalRepository? hospitalRepository;
+  final LocationRepository? locationRepository;
+  final AuthorizationRepository? authorizationRepository;
 
   @override
-  State<ScenarioScreen> createState() => _ScenarioScreenState();
+  State<SahyogApp> createState() => _SahyogAppState();
 }
 
-class _ScenarioScreenState extends State<ScenarioScreen> {
-  SimScenario? _scenario;
-  SimulatorHeartRateSource? _source;
-  List<HrSample> _samples = [];
-  int _sampleIndex = 0;
-  String? _demoRunId;
-  String? _incidentId;
-  String? _detectionStatus;
-  String? _incidentStatus;
-  bool _isRunning = false;
+class _SahyogAppState extends State<SahyogApp> {
+  int _currentIndex = 0;
+  late final PreviewSessionController _previewController;
+  late final ApiSession _apiSession;
+  late final DashboardOverviewController _dashboardController;
+
+  ApiClient? _ownedApiClient;
+  AuthenticationRepository? _authRepository;
+  DemoRepository? _demoRepository;
+  ReadingRepository? _readingRepository;
+  IncidentRepository? _incidentRepository;
+  VerificationRepository? _verificationRepository;
+  HospitalRepository? _hospitalRepository;
+  LocationRepository? _locationRepository;
+  AuthorizationRepository? _authorizationRepository;
+  AuthorizationRepository? get authorizationRepository =>
+      _authorizationRepository;
+
+  bool _verificationAcknowledged = false;
 
   @override
   void initState() {
