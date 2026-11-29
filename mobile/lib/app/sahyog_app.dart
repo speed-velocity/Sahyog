@@ -66,7 +66,6 @@ class _SahyogAppState extends State<SahyogApp> {
   VerificationRepository? _verificationRepository;
   HospitalRepository? _hospitalRepository;
   LocationRepository? _locationRepository;
-  AuthorizationRepository? _authorizationRepository;
   bool _verificationAcknowledged = false;
 
   @override
@@ -113,12 +112,6 @@ class _SahyogAppState extends State<SahyogApp> {
         _locationRepository =
             widget.locationRepository ??
             LocationRepository(client: _ownedApiClient!, session: _apiSession);
-        _authorizationRepository =
-            widget.authorizationRepository ??
-            AuthorizationRepository(
-              client: _ownedApiClient!,
-              session: _apiSession,
-            );
       } on ApiException catch (error) {
         configurationError = error.message;
       }
@@ -130,7 +123,6 @@ class _SahyogAppState extends State<SahyogApp> {
       _verificationRepository = widget.verificationRepository;
       _hospitalRepository = widget.hospitalRepository;
       _locationRepository = widget.locationRepository;
-      _authorizationRepository = widget.authorizationRepository;
     }
 
     _previewController = PreviewSessionController(
