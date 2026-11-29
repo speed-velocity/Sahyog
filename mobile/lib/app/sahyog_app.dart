@@ -231,10 +231,12 @@ class _SahyogAppState extends State<SahyogApp> {
                     : Icons.account_circle_outlined,
               ),
             ),
-            IconButton(
-              tooltip: 'Backend dashboard',
-              onPressed: () => _openDashboardOverview(context),
-              icon: const Icon(Icons.dashboard_outlined),
+            Builder(
+              builder: (context) => IconButton(
+                tooltip: 'Backend dashboard',
+                onPressed: () => _openDashboardOverview(context),
+                icon: const Icon(Icons.dashboard_outlined),
+              ),
             ),
           ],
         ),
