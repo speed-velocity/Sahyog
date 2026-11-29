@@ -37,7 +37,6 @@ class SahyogApp extends StatefulWidget {
     this.authorizationRepository,
   });
 
-  /// Optional seams for the host's in-memory authentication setup and tests.
   final ApiSession? apiSession;
   final DashboardRepository? dashboardRepository;
   final AuthenticationRepository? authenticationRepository;
@@ -67,10 +66,6 @@ class _SahyogAppState extends State<SahyogApp> {
   VerificationRepository? _verificationRepository;
   HospitalRepository? _hospitalRepository;
   LocationRepository? _locationRepository;
-  AuthorizationRepository? _authorizationRepository;
-  AuthorizationRepository? get authorizationRepository =>
-      _authorizationRepository;
-
   bool _verificationAcknowledged = false;
 
   @override
@@ -83,7 +78,6 @@ class _SahyogAppState extends State<SahyogApp> {
 
     var dashboardRepository = widget.dashboardRepository;
     String? configurationError;
-
     if (dashboardRepository == null) {
       try {
         _ownedApiClient = ApiClient(config: ApiConfig.fromEnvironment());
@@ -114,16 +108,10 @@ class _SahyogAppState extends State<SahyogApp> {
             );
         _hospitalRepository =
             widget.hospitalRepository ??
-            HospitalRepository(client: _ownedApiClient!, session: _apiSession);
+            HospitalRepository(client: _ownedApiClient!);
         _locationRepository =
             widget.locationRepository ??
             LocationRepository(client: _ownedApiClient!, session: _apiSession);
-        _authorizationRepository =
-            widget.authorizationRepository ??
-            AuthorizationRepository(
-              client: _ownedApiClient!,
-              session: _apiSession,
-            );
       } on ApiException catch (error) {
         configurationError = error.message;
       }
@@ -135,7 +123,6 @@ class _SahyogAppState extends State<SahyogApp> {
       _verificationRepository = widget.verificationRepository;
       _hospitalRepository = widget.hospitalRepository;
       _locationRepository = widget.locationRepository;
-      _authorizationRepository = widget.authorizationRepository;
     }
 
     _previewController = PreviewSessionController(
@@ -144,7 +131,6 @@ class _SahyogAppState extends State<SahyogApp> {
       readingRepository: _readingRepository,
       session: _apiSession,
     );
-
     _dashboardController = DashboardOverviewController(
       session: _apiSession,
       repository: dashboardRepository,
@@ -158,12 +144,6 @@ class _SahyogAppState extends State<SahyogApp> {
     _dashboardController.dispose();
     _ownedApiClient?.close();
     super.dispose();
-  }
-
-  void _onAcknowledgeVerification() {
-    setState(() {
-      _verificationAcknowledged = true;
-    });
   }
 
   void _openDashboardOverview(BuildContext context) {
@@ -185,15 +165,10 @@ class _SahyogAppState extends State<SahyogApp> {
   void _openAuthScreen(BuildContext context) {
     if (_authRepository == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'API configuration unavailable. Provide SAHYOG_API_BASE_URL to authenticate.',
-          ),
-        ),
+        const SnackBar(content: Text('API configuration unavailable.')),
       );
       return;
     }
-
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (context) => AuthScreen(
@@ -210,28 +185,19 @@ class _SahyogAppState extends State<SahyogApp> {
 
   void _openLocationScreen(BuildContext context) {
     final client = _ownedApiClient ?? widget.dashboardRepository?.client;
-
-    final hospitalRepo =
+    final hospitalRepository =
         _hospitalRepository ??
-        (client != null
-            ? HospitalRepository(client: client, session: _apiSession)
-            : null);
-
-    if (hospitalRepo == null) {
+        (client != null ? HospitalRepository(client: client) : null);
+    if (hospitalRepository == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'API configuration unavailable. Provide SAHYOG_API_BASE_URL to view hospitals.',
-          ),
-        ),
+        const SnackBar(content: Text('API configuration unavailable.')),
       );
       return;
     }
-
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (context) => LocationHospitalsScreen(
-          hospitalRepository: hospitalRepo,
+          hospitalRepository: hospitalRepository,
           locationRepository: _locationRepository,
         ),
       ),
@@ -245,15 +211,11 @@ class _SahyogAppState extends State<SahyogApp> {
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF006688),
-          brightness: Brightness.light,
-        ),
+        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF006688)),
       ),
       home: Scaffold(
         appBar: AppBar(
           title: const Text('SAHYOG'),
-          elevation: 1,
           actions: [
             IconButton(
               tooltip: 'Location & Hospitals',
@@ -267,7 +229,6 @@ class _SahyogAppState extends State<SahyogApp> {
                 _apiSession.isAuthenticated
                     ? Icons.account_circle
                     : Icons.account_circle_outlined,
-                color: _apiSession.isAuthenticated ? Colors.green : null,
               ),
             ),
             Builder(
@@ -283,7 +244,9 @@ class _SahyogAppState extends State<SahyogApp> {
           0 => MonitoringScreen(controller: _previewController),
           1 => VerificationScreen(
             acknowledged: _verificationAcknowledged,
-            onAcknowledge: _onAcknowledgeVerification,
+            onAcknowledge: () {
+              setState(() => _verificationAcknowledged = true);
+            },
             verificationRepository: _verificationRepository,
             activeIncidentId: _previewController.activeIncidentId,
           ),
@@ -294,11 +257,7 @@ class _SahyogAppState extends State<SahyogApp> {
         },
         bottomNavigationBar: NavigationBar(
           selectedIndex: _currentIndex,
-          onDestinationSelected: (index) {
-            setState(() {
-              _currentIndex = index;
-            });
-          },
+          onDestinationSelected: (index) => setState(() => _currentIndex = index),
           destinations: const [
             NavigationDestination(
               icon: Icon(Icons.monitor_heart_outlined),
