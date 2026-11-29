@@ -37,7 +37,6 @@ class SahyogApp extends StatefulWidget {
     this.authorizationRepository,
   });
 
-  /// Optional seams for the host's in-memory authentication setup and tests.
   final ApiSession? apiSession;
   final DashboardRepository? dashboardRepository;
   final AuthenticationRepository? authenticationRepository;
@@ -68,203 +67,222 @@ class _SahyogAppState extends State<SahyogApp> {
   HospitalRepository? _hospitalRepository;
   LocationRepository? _locationRepository;
   AuthorizationRepository? _authorizationRepository;
-  AuthorizationRepository? get authorizationRepository =>
-      _authorizationRepository;
-
   bool _verificationAcknowledged = false;
 
   @override
   void initState() {
     super.initState();
-    _scenario = widget.scenario;
-    _demoRunId = null;
-  }
+    _apiSession =
+        widget.apiSession ??
+        widget.dashboardRepository?.session ??
+        ApiSession();
 
-  void _startScenario() async {
-    // Start a new demo run on the backend
-    final idempotencyKey = 'sahyog-start-${_scenario?.toString() ?? 'unknown'}';
-    final demoRunResponse = await apiClient.startDemo(
-      scenario: _scenario!,
-      idempotencyKey: idempotencyKey,
-    );
-    setState(() {
-      _demoRunId = demoRunResponse.demoRunId;
-      _isRunning = true;
-      _sampleIndex = 0;
-      _incidentId = null;
-      _detectionStatus = null;
-      _incidentStatus = null;
-    });
-
-    // Generate samples and start the simulator
-    final source = SimulatorHeartRateSource();
-    source.setScenario(_scenario!);
-    source.start().then((_) {
-      _samples = source.samplesList;
-      _sampleIndex = 0;
-      _emitNextReading();
-    });
-  }
-
-  void _emitNextReading() {
-    if (!_isRunning || _sampleIndex >= _samples.length) {
-      return;
+    var dashboardRepository = widget.dashboardRepository;
+    String? configurationError;
+    if (dashboardRepository == null) {
+      try {
+        _ownedApiClient = ApiClient(config: ApiConfig.fromEnvironment());
+        dashboardRepository = DashboardRepository(
+          client: _ownedApiClient!,
+          session: _apiSession,
+        );
+        _authRepository =
+            widget.authenticationRepository ??
+            AuthenticationRepository(
+              client: _ownedApiClient!,
+              session: _apiSession,
+            );
+        _demoRepository =
+            widget.demoRepository ??
+            DemoRepository(client: _ownedApiClient!, session: _apiSession);
+        _readingRepository =
+            widget.readingRepository ??
+            ReadingRepository(client: _ownedApiClient!, session: _apiSession);
+        _incidentRepository =
+            widget.incidentRepository ??
+            IncidentRepository(client: _ownedApiClient!, session: _apiSession);
+        _verificationRepository =
+            widget.verificationRepository ??
+            VerificationRepository(
+              client: _ownedApiClient!,
+              session: _apiSession,
+            );
+        _hospitalRepository =
+            widget.hospitalRepository ??
+            HospitalRepository(client: _ownedApiClient!);
+        _locationRepository =
+            widget.locationRepository ??
+            LocationRepository(client: _ownedApiClient!, session: _apiSession);
+        _authorizationRepository =
+            widget.authorizationRepository ??
+            AuthorizationRepository(
+              client: _ownedApiClient!,
+              session: _apiSession,
+            );
+      } on ApiException catch (error) {
+        configurationError = error.message;
+      }
+    } else {
+      _authRepository = widget.authenticationRepository;
+      _demoRepository = widget.demoRepository;
+      _readingRepository = widget.readingRepository;
+      _incidentRepository = widget.incidentRepository;
+      _verificationRepository = widget.verificationRepository;
+      _hospitalRepository = widget.hospitalRepository;
+      _locationRepository = widget.locationRepository;
+      _authorizationRepository = widget.authorizationRepository;
     }
 
-    final sample = _samples[_sampleIndex];
-    _submitReading(sample);
-    _sampleIndex++;
-
-    // Schedule next reading after a short delay
-    // In a real app, this would be driven by the actual reading interval
-    Future.delayed(const Duration(seconds: 3), () {
-      if (_isRunning) {
-        _emitNextReading();
-      }
-    });
-  }
-
-  void _submitReading(HrSample sample) {
-    final idempotencyKey = 'sahyog-${_demoRunId}-${_sampleIndex}';
-    final response = await apiClient.submitReading(
-      heartRateBpm: sample.hr,
-      observedAt: sample.ts,
-      sourceKind: 'SIMULATED',
-      demoRunId: _demoRunId!,
-      ingestionIdempotencyKey: idempotencyKey,
-      activityContext: sample.activityContext ?? '',
-      sourceRecordId: sample.sourceRecordId ?? '',
+    _previewController = PreviewSessionController(
+      duration: const Duration(seconds: 60),
+      demoRepository: _demoRepository,
+      readingRepository: _readingRepository,
+      session: _apiSession,
     );
-    _updateStateFromResponse(response);
-    print('Submitted reading: ${sample.hr} BPM at ${sample.ts}');
+    _dashboardController = DashboardOverviewController(
+      session: _apiSession,
+      repository: dashboardRepository,
+      configurationError: configurationError,
+    )..load();
   }
 
-  void _onIAmOk() {
-    if (_incidentId == null) return;
-    final idempotencyKey = 'sahyog-verification-${_incidentId}';
-    final response = await apiClient.verifyIncident(
-      incidentId: _incidentId!,
-      response: VerificationResponseValue.I_AM_OK,
-      idempotencyKey: idempotencyKey,
+  @override
+  void dispose() {
+    _previewController.dispose();
+    _dashboardController.dispose();
+    _ownedApiClient?.close();
+    super.dispose();
+  }
+
+  void _openDashboardOverview(BuildContext context) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (context) => SafeArea(
+        child: FractionallySizedBox(
+          heightFactor: 0.8,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(vertical: 16),
+            child: DashboardOverviewPanel(controller: _dashboardController),
+          ),
+        ),
+      ),
     );
-    _updateStateFromVerification(response);
-    print('User confirmed I_AM_OK, backend response: ${response.status}');
   }
 
-  void _handleDetectionStatus(String status) {
-    setState(() {
-      _detectionStatus = status;
-    });
+  void _openAuthScreen(BuildContext context) {
+    if (_authRepository == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('API configuration unavailable.')),
+      );
+      return;
+    }
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (context) => AuthScreen(
+          authRepository: _authRepository!,
+          session: _apiSession,
+          onAuthenticated: () {
+            setState(() {});
+            _dashboardController.load();
+          },
+        ),
+      ),
+    );
   }
 
-  void _handleIncidentStatus(String status, String? incidentId) {
-    setState(() {
-      _incidentStatus = status;
-      _incidentId = incidentId;
-    });
-  }
-
-  void _stopScenario() {
-    setState(() {
-      _isRunning = false;
-      _sampleIndex = 0;
-      _incidentId = null;
-      _detectionStatus = null;
-      _incidentStatus = null;
-    });
-  }
-
-  void _updateStateFromResponse(ReadingResponse response) {
-    setState(() {
-      _detectionStatus = response.detectionStatus;
-      if (response.incidentId != null) {
-        _incidentId = response.incidentId;
-      }
-    });
-  }
-
-  void _updateStateFromVerification(IncidentResponse response) {
-    setState(() {
-      _incidentStatus = response.status;
-      if (response.incidentId != null) {
-        _incidentId = response.incidentId;
-      }
-    });
+  void _openLocationScreen(BuildContext context) {
+    final client = _ownedApiClient ?? widget.dashboardRepository?.client;
+    final hospitalRepository =
+        _hospitalRepository ??
+        (client != null ? HospitalRepository(client: client) : null);
+    if (hospitalRepository == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('API configuration unavailable.')),
+      );
+      return;
+    }
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (context) => LocationHospitalsScreen(
+          hospitalRepository: hospitalRepository,
+          locationRepository: _locationRepository,
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(_scenario?.toString() ?? 'Scenario'),
-        actions: [
-          if (_incidentStatus != null)
-            Padding(
-              padding: const EdgeInsets.only(right: 8.0),
-              child: Text(
-                _incidentStatus!,
-                style: const TextStyle(fontWeight: FontWeight.bold),
+    return MaterialApp(
+      title: 'SAHYOG',
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(
+        useMaterial3: true,
+        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF006688)),
+      ),
+      home: Scaffold(
+        appBar: AppBar(
+          title: const Text('SAHYOG'),
+          actions: [
+            IconButton(
+              tooltip: 'Location & Hospitals',
+              onPressed: () => _openLocationScreen(context),
+              icon: const Icon(Icons.local_hospital_outlined),
+            ),
+            IconButton(
+              tooltip: 'Account session',
+              onPressed: () => _openAuthScreen(context),
+              icon: Icon(
+                _apiSession.isAuthenticated
+                    ? Icons.account_circle
+                    : Icons.account_circle_outlined,
               ),
             ),
-        ],
-      ),
-      body: Center(
-        child: _buildScenarioContent(),
-      ),
-    );
-  }
-
-  Widget _buildScenarioContent() {
-    if (!_isRunning) {
-      return const Text(
-        'Press the play button on the home screen to start a scenario',
-        style: TextStyle(fontSize: 16),
-      );
-    }
-
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        const Text(
-          'Scenario: ${_scenario?.toString() ?? 'unknown'}',
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-        ),
-        const SizedBox(height: 24),
-        Text(
-          'Samples emitted: $_sampleIndex / ${_samples.length}',
-          style: const TextStyle(fontSize: 16),
-        ),
-        const SizedBox(height: 16),
-        if (_detectionStatus != null)
-          Container(
-            padding: const EdgeInsets.all(12),
-            color: _detectionStatus == 'NORMAL' ? Colors.green : Colors.orange,
-            child: Text(
-              'Detection: $_detectionStatus',
-              style: const TextStyle(color: Colors.white, fontSize: 16),
+            IconButton(
+              tooltip: 'Backend dashboard',
+              onPressed: () => _openDashboardOverview(context),
+              icon: const Icon(Icons.dashboard_outlined),
             ),
+          ],
+        ),
+        body: switch (_currentIndex) {
+          0 => MonitoringScreen(controller: _previewController),
+          1 => VerificationScreen(
+            acknowledged: _verificationAcknowledged,
+            onAcknowledge: () {
+              setState(() => _verificationAcknowledged = true);
+            },
+            verificationRepository: _verificationRepository,
+            activeIncidentId: _previewController.activeIncidentId,
           ),
-        const SizedBox(height: 16),
-        if (_incidentStatus != null)
-          Container(
-            padding: const EdgeInsets.all(12),
-            color: _incidentStatus == 'RESOLVED_FALSE_ALARM'
-                ? Colors.green
-                : _incidentStatus == 'ESCALATED'
-                    ? Colors.red
-                    : Colors.orange,
-            child: Text(
-              'Incident: $_incidentStatus',
-              style: const TextStyle(color: Colors.white, fontSize: 16),
+          _ => IncidentScreen(
+            incidentRepository: _incidentRepository,
+            activeIncidentId: _previewController.activeIncidentId,
+          ),
+        },
+        bottomNavigationBar: NavigationBar(
+          selectedIndex: _currentIndex,
+          onDestinationSelected: (index) => setState(() => _currentIndex = index),
+          destinations: const [
+            NavigationDestination(
+              icon: Icon(Icons.monitor_heart_outlined),
+              selectedIcon: Icon(Icons.monitor_heart),
+              label: 'Monitor',
             ),
-          ),
-        const Spacer(),
-        if (_isRunning)
-          FilledButton.tonal(
-            onPressed: () => _stopScenario(),
-            child: const Text('Stop'),
-          ),
-      ],
+            NavigationDestination(
+              icon: Icon(Icons.verified_outlined),
+              selectedIcon: Icon(Icons.verified),
+              label: 'Verify',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.warning_amber_outlined),
+              selectedIcon: Icon(Icons.warning_amber),
+              label: 'Incident',
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
